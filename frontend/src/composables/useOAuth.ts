@@ -6,10 +6,21 @@ export function parseAuthorizeParams(query: Record<string, string>): AuthorizePa
   return { client_id, redirect_uri, response_type, scope, state, access_type, prompt }
 }
 
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+
+// The shapes of redirect address this screen sends the browser to. This looks at
+// the shape only: the client's registered list is the server's.
+//
+//   https:             any host
+//   http:              the loopback interface only (RFC 8252 §7.3)
+//   com.example.app:   a private-use scheme in reverse domain name form,
+//                      that is, with a period (RFC 8252 §7.1 and §8.4)
 export function validateRedirectUri(uri: string): boolean {
   try {
-    const url = new URL(uri)
-    return url.protocol === 'https:' || url.hostname === 'localhost'
+    const { protocol, hostname } = new URL(uri)
+    if (protocol === 'https:') return true
+    if (protocol === 'http:') return LOOPBACK_HOSTS.includes(hostname)
+    return protocol.includes('.')
   } catch {
     return false
   }
