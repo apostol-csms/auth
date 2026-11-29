@@ -16,6 +16,7 @@ export interface AuthorizeParams {
   state?: string
   access_type?: string
   prompt?: string
+  max_age?: string
   // PKCE (RFC 7636): carried to the server unchanged, checked there.
   code_challenge?: string
   code_challenge_method?: string

@@ -22,7 +22,7 @@ This application provides the user-facing authentication UI for any project buil
 
 ### Authorization requests
 
-`/authorize` takes `client_id`, `redirect_uri` and `response_type` (all required), `scope`, `state`, `access_type`, `prompt`, `code_challenge` and `code_challenge_method`. The PKCE pair is carried unchanged through sign-in and consent: the screen does not interpret it, that takes a server with PKCE support. A visitor without a session may also arrive at `/login` with the same query: after sign-in the screen continues the request.
+`/authorize` takes `client_id`, `redirect_uri` and `response_type` (all required), `scope`, `state`, `access_type`, `prompt`, `max_age`, `code_challenge` and `code_challenge_method`. The PKCE pair is carried unchanged through sign-in and consent: the screen does not interpret it, that takes a server with PKCE support. A visitor without a session may also arrive at `/login` with the same query: after sign-in the screen continues the request. "Allow" submits the request as a form to `POST /oauth2/consent` together with a fresh random `consent_token`, which the screen also keeps in the `__Host-CT` cookie; the server records the consent and redirects to `redirect_uri` with the code. That takes a server with this endpoint, and the screen must be served over HTTPS (or `localhost`) from the same origin as `/oauth2/`. The screen lists the requested `scope`; the server does not record consent for a request without one.
 
 The screen sends the browser to a `redirect_uri` of these shapes only (to receive a code the address must also be on the client's registered list on the server):
 

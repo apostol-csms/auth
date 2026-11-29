@@ -3,12 +3,12 @@ import type { AuthorizeParams } from '@/types'
 export function parseAuthorizeParams(query: Record<string, string>): AuthorizeParams | null {
   const {
     client_id, redirect_uri, response_type, scope, state, access_type, prompt,
-    code_challenge, code_challenge_method,
+    max_age, code_challenge, code_challenge_method,
   } = query
   if (!client_id || !redirect_uri || !response_type) return null
   return {
     client_id, redirect_uri, response_type, scope, state, access_type, prompt,
-    code_challenge, code_challenge_method,
+    max_age, code_challenge, code_challenge_method,
   }
 }
 
