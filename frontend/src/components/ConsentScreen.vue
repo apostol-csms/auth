@@ -40,6 +40,8 @@ function handleAllow() {
   if (props.params.scope) query.set('scope', props.params.scope)
   if (props.params.state) query.set('state', props.params.state)
   if (props.params.access_type) query.set('access_type', props.params.access_type)
+  if (props.params.code_challenge) query.set('code_challenge', props.params.code_challenge)
+  if (props.params.code_challenge_method) query.set('code_challenge_method', props.params.code_challenge_method)
 
   // Redirect to backend — cookies are sent automatically
   window.location.href = `${config.apiHost}/oauth2/authorize?${query.toString()}`
