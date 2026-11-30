@@ -721,7 +721,7 @@ AuthServer includes a ready-to-use **Vue 3 + Vite** single-page application for 
 ### Key characteristics
 
 * **No tokens in JavaScript** — authentication is cookie-based only (`HttpOnly` cookies via `credentials: 'include'`). No `localStorage`, no token management code.
-* **Build-time configuration** — all project-specific values (API host, client ID, branding) are injected via `VITE_*` environment variables. No code changes needed between projects.
+* **Build-time configuration** — project-specific values such as the API host are injected via `VITE_*` environment variables. Branding, `client_id` and `scope` come at run time from the signed manifest; `VITE_CLIENT_ID` and `VITE_SCOPE` apply only when the manifest names no client. No code changes needed between projects.
 * **Internationalization** — built-in i18n support (English + Russian). Add more locales by dropping JSON files into `src/i18n/`.
 * **Reusable across projects** — the frontend is designed as a shared component of the AuthServer module. Each Apostol project builds its own instance with its own `.env` and deploys it on `auth.<domain>`.
 
