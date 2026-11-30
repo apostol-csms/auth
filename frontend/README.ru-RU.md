@@ -49,7 +49,9 @@ npm install
 # Хост API — оставьте пустым для same-origin (рекомендуется)
 VITE_API_HOST=
 
-# OAuth2 client ID (из conf/oauth2/*.json, приложение "web")
+# OAuth2 client ID (из conf/oauth2/*.json, приложение "web").
+# Экран берёт client_id и scope из подписанного манифеста (блок `oauth`);
+# VITE_CLIENT_ID и VITE_SCOPE действуют, если клиент там в манифесте не назван.
 VITE_CLIENT_ID=your-web-client-id
 
 # OAuth2 scope

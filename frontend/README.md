@@ -49,7 +49,9 @@ Create a `.env` file with your project settings:
 # API host — leave empty for same-origin (recommended)
 VITE_API_HOST=
 
-# OAuth2 client ID (from conf/oauth2/*.json, "web" application)
+# OAuth2 client ID (from conf/oauth2/*.json, "web" application).
+# The screen takes client_id and scope from the signed manifest (`oauth` block);
+# VITE_CLIENT_ID and VITE_SCOPE apply when the manifest names no client there.
 VITE_CLIENT_ID=your-web-client-id
 
 # OAuth2 scope

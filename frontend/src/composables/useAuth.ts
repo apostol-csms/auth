@@ -1,11 +1,20 @@
 import { ref, readonly } from 'vue'
 import { config } from '@/config'
+import { useBrandOptional } from '@/composables/useBrand'
 import type { WhoAmIResponse } from '@/types'
 
 const session = ref<WhoAmIResponse | null>(null)
 const loading = ref(false)
 
 export function useAuth() {
+  // The screen's own OAuth 2.0 client: the signed manifest names it for the
+  // installation. The build values apply when the manifest names no client (no
+  // `oauth` block, or one without client_id). client_id and scope come from the
+  // same source.
+  const oauth = useBrandOptional()?.oauth
+  const { client_id: clientId, scope } =
+    oauth?.client_id ? oauth : { client_id: config.clientId, scope: config.scope }
+
   /**
    * POST /oauth2/token with grant_type=password
    * Uses credentials: 'include' (cookies).
@@ -23,8 +32,8 @@ export function useAuth() {
           username,
           password,
           access_type: 'offline',
-          scope: config.scope,
-          client_id: config.clientId,
+          scope,
+          client_id: clientId,
         }),
       })
       if (!resp.ok) {
@@ -82,8 +91,8 @@ export function useAuth() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         grant_type: 'client_credentials',
-        client_id: config.clientId,
-        scope: config.scope,
+        client_id: clientId,
+        scope,
       }),
     })
     if (!resp.ok) throw new Error('Failed to get service token')
