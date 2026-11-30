@@ -2,11 +2,10 @@
 #
 # csms-auth — OAuth2 SPA container.
 #
-# Built locally on the brand side (same pattern as apostol-csms/frontend).
-# Vite bakes VITE_* vars into the bundle at build time, so each brand
-# needs its own build with brand-specific OAuth2 client / API host /
-# branding args. See the `build.args:` block in the brand's
-# docker-compose.yaml.
+# One image serves any installation: branding and the OAuth 2.0 client come at
+# run time from the signed manifest. Vite bakes VITE_* vars into the bundle at
+# build time: VITE_CLIENT_ID / VITE_SCOPE apply only when the manifest names no
+# client, and VITE_API_HOST stays empty for same-origin.
 #
 # Base images come from Docker Hub by default — exactly as before. Passing
 # --build-arg REGISTRY=<host>/base redirects every FROM below to a mirror, which
