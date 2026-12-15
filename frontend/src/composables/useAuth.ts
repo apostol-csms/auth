@@ -1,6 +1,7 @@
 import { ref, readonly } from 'vue'
 import { config } from '@/config'
 import { useBrandOptional } from '@/composables/useBrand'
+import { i18n } from '@/i18n'
 import type { WhoAmIResponse } from '@/types'
 
 const session = ref<WhoAmIResponse | null>(null)
@@ -121,62 +122,53 @@ export function useAuth() {
     }
   }
 
-  /** POST /api/v1/user/registration/code — send verification code to email */
-  async function requestVerificationCode(email: string): Promise<string> {
+  async function postWithServiceToken(path: string, body: object, fallback: string): Promise<Response> {
     const token = await getServiceToken()
-    const resp = await fetch(`${config.apiHost}/api/v1/user/registration/code`, {
+    const resp = await fetch(`${config.apiHost}/api/v2${path}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(body),
     })
-    if (!resp.ok) throw new Error('Failed to send verification code')
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}))
+      throw new Error(err?.detail || err?.error_description || err?.error?.message || fallback)
+    }
+    return resp
+  }
+
+  /** POST /api/v2/user/registration/code — send verification code to email */
+  async function requestVerificationCode(email: string): Promise<string> {
+    const resp = await postWithServiceToken('/user/registration/code', { email }, 'Failed to send verification code')
     const data = await resp.json()
     return data.ticket
   }
 
-  /** POST /api/v1/user/registration/check — verify code against ticket */
+  /** POST /api/v2/user/registration/check — verify code against ticket */
   async function checkRegistrationCode(
     ticket: string,
     code: string,
   ): Promise<{ result: boolean; message: string }> {
-    const token = await getServiceToken()
-    const resp = await fetch(`${config.apiHost}/api/v1/user/registration/check`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ticket, code }),
-    })
-    if (!resp.ok) throw new Error('Code verification failed')
+    const resp = await postWithServiceToken('/user/registration/check', { ticket, code }, 'Code verification failed')
     return resp.json()
   }
 
-  /** POST /api/v1/sign/up — register new user */
+  /** POST /api/v2/sign/up — register new user */
   async function signUp(data: {
     username: string
     password: string
     name: { first: string; last: string }
     email: string
   }): Promise<void> {
-    const token = await getServiceToken()
-    await fetch(`${config.apiHost}/api/v1/sign/up`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        type: 'cpo',
-        username: data.username,
-        password: data.password,
-        name: data.name,
-        email: data.email,
-      }),
-    })
+    await postWithServiceToken('/sign/up', {
+      type: 'cpo',
+      username: data.username,
+      password: data.password,
+      name: data.name,
+      email: data.email,
+    }, i18n.global.t('error.generic'))
   }
 
   return {
@@ -186,6 +178,7 @@ export function useAuth() {
     signOut,
     getSession,
     getServiceToken,
+    postWithServiceToken,
     checkIdentifier,
     requestVerificationCode,
     checkRegistrationCode,

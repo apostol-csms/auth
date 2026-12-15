@@ -109,10 +109,9 @@
 import { ref, reactive, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuth } from '@/composables/useAuth'
-import { config } from '@/config'
 
 const { t } = useI18n()
-const { getServiceToken } = useAuth()
+const { postWithServiceToken } = useAuth()
 
 const step = ref<'email' | 'code' | 'password' | 'success'>('email')
 const ticket = ref('')
@@ -163,19 +162,7 @@ async function handleEmailStep() {
 
   submitting.value = true
   try {
-    const token = await getServiceToken()
-    const resp = await fetch(`${config.apiHost}/api/v1/user/password/recovery`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ identifier: email }),
-    })
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}))
-      throw new Error(err.error_description || err.error?.message || 'Failed to send recovery code')
-    }
+    const resp = await postWithServiceToken('/user/password/recovery', { identifier: email }, 'Failed to send recovery code')
     const data = await resp.json()
     ticket.value = data.ticket
 
@@ -195,19 +182,9 @@ async function handleCodeStep() {
 
   submitting.value = true
   try {
-    const token = await getServiceToken()
-    const resp = await fetch(`${config.apiHost}/api/v1/user/security/answer`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ ticket: ticket.value, securityanswer: code }),
-    })
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}))
-      throw new Error(err.error_description || err.error?.message || 'Invalid code')
-    }
+    const resp = await postWithServiceToken('/user/security/answer', {
+      ticket: ticket.value, securityanswer: code,
+    }, 'Invalid code')
     // A wrong code is answered with 200 and result:false, not with an error status.
     const check = await resp.json().catch(() => ({}))
     if (check.result === false) throw new Error(check.message || 'Invalid code')
@@ -231,23 +208,11 @@ async function handlePasswordStep() {
 
   submitting.value = true
   try {
-    const token = await getServiceToken()
-    const resp = await fetch(`${config.apiHost}/api/v1/user/password/reset`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        ticket: ticket.value,
-        securityanswer: form.code.trim(),
-        password: form.password,
-      }),
-    })
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}))
-      throw new Error(err.error_description || err.error?.message || 'Failed to reset password')
-    }
+    const resp = await postWithServiceToken('/user/password/reset', {
+      ticket: ticket.value,
+      securityanswer: form.code.trim(),
+      password: form.password,
+    }, 'Failed to reset password')
     const reset = await resp.json().catch(() => ({}))
     if (reset.result === false) throw new Error(reset.message || 'Failed to reset password')
 
