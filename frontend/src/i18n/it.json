@@ -45,7 +45,8 @@
     "verify": "Verifica",
     "submit": "Imposta nuova password",
     "backToLogin": "Torna all'accesso",
-    "success": "La password è stata modificata con successo."
+    "success": "La password è stata modificata con successo.",
+    "codeHint": "Se questo indirizzo è registrato e confermato, le abbiamo inviato un codice. Nessuna email? Controlli la cartella Spam o contatti l’assistenza."
   },
   "consent": {
     "title": "Richiesta di autorizzazione",

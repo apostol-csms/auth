@@ -45,7 +45,8 @@
     "verify": "Verify",
     "submit": "Set New Password",
     "backToLogin": "Back to Sign In",
-    "success": "Password changed successfully."
+    "success": "Password changed successfully.",
+    "codeHint": "If this address is registered and confirmed, we have sent a code to it. No email? Check your Spam folder or contact support."
   },
   "consent": {
     "title": "Authorization Request",

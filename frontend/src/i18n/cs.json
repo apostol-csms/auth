@@ -45,7 +45,8 @@
     "verify": "Ověřit",
     "submit": "Nastavit nové heslo",
     "backToLogin": "Zpět na přihlášení",
-    "success": "Heslo bylo úspěšně změněno."
+    "success": "Heslo bylo úspěšně změněno.",
+    "codeHint": "Pokud je tato adresa zaregistrována a potvrzena, poslali jsme na ni kód. E-mail nedorazil? Zkontrolujte složku Spam nebo kontaktujte podporu."
   },
   "consent": {
     "title": "Žádost o autorizaci",

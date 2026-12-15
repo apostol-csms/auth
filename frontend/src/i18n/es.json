@@ -45,7 +45,8 @@
     "verify": "Verificar",
     "submit": "Establecer nueva contraseña",
     "backToLogin": "Volver al inicio de sesión",
-    "success": "La contraseña se ha cambiado correctamente."
+    "success": "La contraseña se ha cambiado correctamente.",
+    "codeHint": "Si esta dirección está registrada y confirmada, le hemos enviado un código. ¿No hay correo? Revise la carpeta de spam o contacte con el soporte."
   },
   "consent": {
     "title": "Solicitud de autorización",

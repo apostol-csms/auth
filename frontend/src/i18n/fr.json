@@ -45,7 +45,8 @@
     "verify": "Vérifier",
     "submit": "Définir un nouveau mot de passe",
     "backToLogin": "Retour à la connexion",
-    "success": "Le mot de passe a été modifié avec succès."
+    "success": "Le mot de passe a été modifié avec succès.",
+    "codeHint": "Si cette adresse est enregistrée et confirmée, nous y avons envoyé un code. Pas d’e-mail ? Vérifiez votre dossier Spam ou contactez le support."
   },
   "consent": {
     "title": "Demande d'autorisation",

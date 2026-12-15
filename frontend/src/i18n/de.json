@@ -45,7 +45,8 @@
     "verify": "Bestätigen",
     "submit": "Neues Passwort festlegen",
     "backToLogin": "Zurück zur Anmeldung",
-    "success": "Das Passwort wurde erfolgreich geändert."
+    "success": "Das Passwort wurde erfolgreich geändert.",
+    "codeHint": "Wenn diese Adresse registriert und bestätigt ist, haben wir einen Code dorthin gesendet. Keine E-Mail erhalten? Prüfen Sie den Spam-Ordner oder wenden Sie sich an den Support."
   },
   "consent": {
     "title": "Autorisierungsanfrage",

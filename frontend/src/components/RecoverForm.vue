@@ -40,9 +40,12 @@
           class="form-input"
           :class="{ error: errors.code }"
           autocomplete="one-time-code"
+          aria-describedby="recover-code-hint"
         />
         <div v-if="errors.code" class="form-error">{{ errors.code }}</div>
       </div>
+
+      <p id="recover-code-hint" class="code-hint">{{ t('recover.codeHint') }}</p>
 
       <div v-if="errors.general" class="form-error" style="margin-bottom: 1rem; text-align: center;">
         {{ errors.general }}
@@ -256,3 +259,12 @@ async function handlePasswordStep() {
   }
 }
 </script>
+
+<style scoped>
+.code-hint {
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+</style>
