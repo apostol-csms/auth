@@ -193,18 +193,21 @@ async function handleCodeStep() {
   submitting.value = true
   try {
     const token = await getServiceToken()
-    const resp = await fetch(`${config.apiHost}/api/v1/user/password/recovery/check`, {
+    const resp = await fetch(`${config.apiHost}/api/v1/user/security/answer`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ ticket: ticket.value, code }),
+      body: JSON.stringify({ ticket: ticket.value, securityanswer: code }),
     })
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
       throw new Error(err.error_description || err.error?.message || 'Invalid code')
     }
+    // A wrong code is answered with 200 and result:false, not with an error status.
+    const check = await resp.json().catch(() => ({}))
+    if (check.result === false) throw new Error(check.message || 'Invalid code')
 
     step.value = 'password'
     await nextTick()
@@ -234,7 +237,7 @@ async function handlePasswordStep() {
       },
       body: JSON.stringify({
         ticket: ticket.value,
-        code: form.code.trim(),
+        securityanswer: form.code.trim(),
         password: form.password,
       }),
     })
@@ -242,6 +245,8 @@ async function handlePasswordStep() {
       const err = await resp.json().catch(() => ({}))
       throw new Error(err.error_description || err.error?.message || 'Failed to reset password')
     }
+    const reset = await resp.json().catch(() => ({}))
+    if (reset.result === false) throw new Error(reset.message || 'Failed to reset password')
 
     step.value = 'success'
   } catch (e: any) {
