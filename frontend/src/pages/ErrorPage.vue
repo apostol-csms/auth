@@ -11,7 +11,7 @@
     </p>
 
     <div class="auth-footer">
-      <router-link to="/login">{{ t('error.backToLogin') }}</router-link>
+      <router-link :to="{ path: '/login', query: request }" :replace="!!request">{{ t('error.backToLogin') }}</router-link>
     </div>
   </div>
 </template>
@@ -20,9 +20,14 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { pendingProviderRequest } from '@/composables/providerRequest'
 
 const { t } = useI18n()
 const route = useRoute()
+
+// The form takes the request over and the link replaces this entry: Back would
+// otherwise reopen this page with nothing left to resume.
+const request = pendingProviderRequest()
 
 const errorCode = computed(() => (route.query.code as string) || (route.query.error as string) || '')
 

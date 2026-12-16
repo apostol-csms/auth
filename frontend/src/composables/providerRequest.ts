@@ -29,10 +29,9 @@ export function providerReturnSession(route: RouteLocationNormalized): string | 
   return fragment.get('access_token') ? fragment.get('session') : null
 }
 
-export function takeProviderRequest(): Record<string, string> | undefined {
+export function pendingProviderRequest(): Record<string, string> | undefined {
   try {
     const raw = sessionStorage.getItem(storageKey)
-    sessionStorage.removeItem(storageKey)
     if (!raw) return
 
     const { request, expiresAt } = JSON.parse(raw)
@@ -41,4 +40,10 @@ export function takeProviderRequest(): Record<string, string> | undefined {
   } catch {
     // Missing or malformed storage leaves no request to resume.
   }
+}
+
+export function takeProviderRequest(): Record<string, string> | undefined {
+  const request = pendingProviderRequest()
+  clearProviderRequest()
+  return request
 }

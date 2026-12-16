@@ -15,5 +15,6 @@ export const router = createRouter({
 })
 
 router.beforeEach(to => {
-  if (!providerReturnSession(to)) clearProviderRequest()
+  // The error page offers the way back to the request the provider interrupted.
+  if (to.name !== 'error' && !providerReturnSession(to)) clearProviderRequest()
 })

@@ -103,7 +103,7 @@ onMounted(async () => {
   if (failure || passwordSubmitted || !applicationQuery(query)) return
 
   const provider = providers.value.find(item => item.provider === hint)
-  if (provider) startLogin(provider, query)
+  if (provider) startLogin(provider, query, true)
 })
 
 async function handleSubmit() {

@@ -89,6 +89,8 @@ before(async () => {
               if (!state || !cookies.split(/; */).includes('__Host-OAuthState=' + state)) {
                 return redirect('/error?error=access_denied')
               }
+              const error = url.searchParams.get('error')
+              if (error) return redirect('/error?' + new URLSearchParams({ code: '400', error }))
               const identity = url.searchParams.get('identity') === 'foreign' ? 'foreign' : 'active'
               res.setHeader('Set-Cookie', [
                 `test_session=${identity}; Path=/; HttpOnly; SameSite=Lax`,
@@ -203,6 +205,7 @@ async function expectInvalidRequest(page: Page) {
   await page.locator('.auth-card p').first().waitFor({ state: 'visible' })
   const { pathname, search } = new URL(page.url())
   assert.equal(pathname + search, '/error?error=invalid_request')
+  assert.equal(await page.locator('.auth-footer a').getAttribute('href'), '/login')
 }
 
 async function follow(page: Page, path: string) {
@@ -318,6 +321,115 @@ test('Back from the automatically opened provider shows the sign-in form', brows
   await expectLoginForm(page, new URLSearchParams(application))
   // The same provider is still available when explicitly chosen after Back.
   await startProvider(page)
+})
+
+async function requestCookie(page: Page) {
+  return (await page.context().cookies(origin)).find(item => item.name === '__Host-OAuthRequest')
+}
+
+async function startHinted(page: Page, request: Record<string, string>) {
+  await page.goto(origin + '/login?' + new URLSearchParams({ ...request, provider: 'example' }))
+  return new URL(await providerCallback(page)).searchParams.get('state')!
+}
+
+test('stores the application request for the server when the hint opens the provider', browserTest, async t => {
+  const page = await openPage(t)
+  const startedAt = Date.now() / 1000
+  const login = await startHinted(page, application)
+  const cookie = await requestCookie(page)
+  assert.ok(cookie)
+  const { client_id, redirect_uri, state } = application
+  assert.deepEqual([...new URLSearchParams(cookie.value)], Object.entries({ login, client_id, redirect_uri, state }))
+  const { domain, path, secure, sameSite, expires } = cookie
+  assert.deepEqual({ domain, path, secure, sameSite }, { domain: 'localhost', path: '/', secure: true, sameSite: 'Lax' })
+  assert.ok(Math.abs(expires - startedAt - 1800) < 30, `expires in ${expires - startedAt} s`)
+})
+
+test('stores no state for an application that sent none', browserTest, async t => {
+  const page = await openPage(t)
+  const { state: _, ...request } = application
+  await startHinted(page, request)
+  const cookie = await requestCookie(page)
+  assert.ok(cookie)
+  assert.deepEqual([...new URLSearchParams(cookie.value).keys()], ['login', 'client_id', 'redirect_uri'])
+})
+
+test('the provider button erases the request stored by a hint', browserTest, async t => {
+  const page = await openPage(t)
+  await startHinted(page, application)
+  assert.ok(await requestCookie(page))
+  await page.goBack()
+  await startProvider(page)
+  assert.equal(await requestCookie(page), undefined)
+})
+
+test('stores no request for a response type other than code', browserTest, async t => {
+  const page = await openPage(t)
+  await startHinted(page, application)
+  assert.ok(await requestCookie(page))
+  await startHinted(page, { ...application, response_type: 'code token' })
+  assert.equal(await requestCookie(page), undefined)
+})
+
+test('stores a request of 2048 bytes and none longer', browserTest, async t => {
+  const page = await openPage(t)
+  const { client_id, redirect_uri } = application
+  const login = '0'.repeat(36)
+  const spare = 2048 - new URLSearchParams({ login, client_id, redirect_uri, state: '' }).toString().length
+  await startHinted(page, { ...application, state: 's'.repeat(spare) })
+  assert.equal((await requestCookie(page))?.value.length, 2048)
+  await startHinted(page, { ...application, state: 's'.repeat(spare + 1) })
+  assert.equal(await requestCookie(page), undefined)
+})
+
+async function cancelAtProvider(page: Page, callback: string) {
+  const url = new URL(callback)
+  url.searchParams.delete('code')
+  url.searchParams.set('error', 'access_denied')
+  await page.goto(url.href)
+  await page.locator('.auth-footer a').waitFor()
+  assert.equal(new URL(page.url()).pathname, '/error')
+}
+
+for (const provider of ['example', undefined]) {
+  test(`returns from the error page to the same request after the ${provider ? 'hint' : 'button'}`, browserTest, async t => {
+    const page = await openPage(t)
+    await startApplication(page, provider)
+    await cancelAtProvider(page, provider ? await providerCallback(page) : await startProvider(page))
+    await page.reload()
+    await follow(page, '/login')
+    await expectLoginForm(page, new URLSearchParams(application))
+    await signIn(page)
+    await page.waitForURL(url => url.pathname !== '/login')
+    await expectConsent(page)
+  })
+}
+
+test('Back from the form does not reopen the error page', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  await cancelAtProvider(page, await startProvider(page))
+  await follow(page, '/login')
+  await page.goBack()
+  assert.ok(page.url().startsWith(providerOrigin + '/authorize?'), page.url())
+})
+
+test('the error page does not pick up an expired request', browserTest, async t => {
+  const page = await openPage(t)
+  const startedAt = Date.now()
+  await page.clock.setFixedTime(startedAt)
+  await startApplication(page)
+  const callback = await startProvider(page)
+  await page.clock.setFixedTime(startedAt + 5 * 60 * 1000 + 1)
+  await cancelAtProvider(page, callback)
+  assert.equal(await page.locator('.auth-footer a').getAttribute('href'), '/login')
+})
+
+test('the error page keeps the plain sign-in link without an application', browserTest, async t => {
+  const page = await openPage(t)
+  await page.goto(origin + '/login')
+  await cancelAtProvider(page, await startProvider(page))
+  assert.equal(await page.locator('.auth-footer a').getAttribute('href'), '/login')
 })
 
 test('continues an application request after provider sign-in', browserTest, async t => {

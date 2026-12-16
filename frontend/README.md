@@ -26,6 +26,13 @@ This application provides the user-facing authentication UI for any project buil
 
 When the server passes a `provider` hint to `/login`, the screen opens that provider using the same flow as its sign-in button. This requires a complete application request and a matching name from `GET /oauth2/providers`. Otherwise the sign-in form stays available. The screen consumes the hint in the current history entry so returning to it shows the form.
 
+What happens when the provider returns an error (the person cancelled, for example) depends on who chose the provider:
+
+- **The application, with the hint.** For a request with `response_type=code` the screen also sets the `__Host-OAuthRequest` cookie: `login` (the `state` sent to the provider), `client_id`, `redirect_uri` and, if the application sent one, `state`, encoded with `URLSearchParams`; it lives for 30 minutes. A server that supports this cookie checks the address against the client's registered list and returns `error` and `state` to the application. A value longer than 2048 bytes is not stored: the person then sees `/error`, as after a button.
+- **The person, with a button.** The screen erases that cookie, and the server shows `/error`.
+
+On `/error`, "Back to Sign In" opens the form with the same application request if this tab opened the provider no more than five minutes before the error page; otherwise it opens the plain form.
+
 When the `prompt` list contains `secret`, the screen shows the password form alone: no provider buttons, no password recovery or registration links, and a `provider` hint is ignored.
 
 The screen sends the browser to a `redirect_uri` of these shapes only (to receive a code the address must also be on the client's registered list on the server):
