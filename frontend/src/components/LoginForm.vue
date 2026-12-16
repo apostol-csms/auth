@@ -64,6 +64,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { applicationQuery, parseAuthorizeParams } from '@/composables/useOAuth'
 import { clearProviderRequest } from '@/composables/providerRequest'
+import { startLogin } from '@/composables/providerLogin'
 import { useProviders } from '@/composables/useProviders'
 import ProviderButton from './ProviderButton.vue'
 
@@ -77,10 +78,26 @@ const { signIn, checkIdentifier, loading } = useAuth()
 // cases (v-if on providers.length), so the password form is never crowded by an
 // "or" rule with nothing under it.
 const { providers, load: loadProviders } = useProviders()
-onMounted(loadProviders)
 
 const form = reactive({ username: '', password: '' })
 const errors = reactive({ username: '', password: '', general: '' })
+let passwordSubmitted = false
+
+onMounted(async () => {
+  const entry = router.currentRoute.value
+  await loadProviders()
+  if (router.currentRoute.value !== entry) return
+
+  const { provider: hint, ...query } = entry.query
+  if (hint === undefined) return
+
+  // Consume the hint in this history entry so Back opens the form.
+  const failure = await router.replace({ path: entry.path, query, hash: entry.hash })
+  if (failure || passwordSubmitted || !applicationQuery(query)) return
+
+  const provider = providers.value.find(item => item.provider === hint)
+  if (provider) startLogin(provider, query)
+})
 
 async function handleSubmit() {
   clearProviderRequest()
@@ -90,6 +107,7 @@ async function handleSubmit() {
 
   if (!form.username.trim()) { errors.username = 'Required'; return }
   if (!form.password) { errors.password = 'Required'; return }
+  passwordSubmitted = true
 
   try {
     let username = form.username.trim()

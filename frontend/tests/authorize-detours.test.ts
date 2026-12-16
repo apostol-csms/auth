@@ -150,12 +150,18 @@ async function openPage(t: TestContext) {
   return context.newPage()
 }
 
-async function startApplication(page: Page) {
-  await page.goto(origin + '/oauth2/authorize?' + new URLSearchParams(application))
+async function startApplication(page: Page, provider?: string) {
+  const query = new URLSearchParams(application)
+  if (provider !== undefined) query.set('provider', provider)
+  await page.goto(origin + '/oauth2/authorize?' + query)
 }
 
 async function startProvider(page: Page) {
   await page.locator('.provider-btn').click()
+  return providerCallback(page)
+}
+
+async function providerCallback(page: Page) {
   await page.waitForURL(providerOrigin + '/authorize?**')
   const params = new URL(page.url()).searchParams
   const state = params.get('state')!
@@ -224,6 +230,95 @@ async function signIn(page: Page) {
 }
 
 const browserTest = { timeout: 30_000 }
+
+async function expectLoginForm(page: Page, query: URLSearchParams) {
+  await page.waitForURL(url => url.pathname === '/login' && !url.searchParams.has('provider'))
+  assert.deepEqual([...new URL(page.url()).searchParams], [...query])
+  await page.locator('input[autocomplete=username]').fill('example')
+  await page.locator('input[autocomplete=current-password]').waitFor()
+  assert.equal(new URL(page.url()).pathname, '/login')
+}
+
+async function expectProviderHintRefused(page: Page, query: URLSearchParams) {
+  const providerRequests: string[] = []
+  page.on('request', request => {
+    if (request.url().startsWith(providerOrigin + '/')) providerRequests.push(request.url())
+  })
+  await page.goto(origin + '/login?' + query)
+  query.delete('provider')
+  await expectLoginForm(page, query)
+  assert.deepEqual(providerRequests, [])
+  const cookies = await page.context().cookies(origin)
+  assert.ok(!cookies.some(cookie => cookie.name === '__Host-OAuthState'))
+}
+
+test('opens the requested provider and continues the application request', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page, 'example')
+  await page.goto(await providerCallback(page))
+  await page.waitForURL(url => url.pathname === '/error' || !url.hash)
+  await expectConsent(page)
+})
+
+for (const field of ['client_id', 'redirect_uri', 'response_type']) {
+  test(`keeps the sign-in form when the request has no ${field}`, browserTest, async t => {
+    const page = await openPage(t)
+    const query = new URLSearchParams({ ...application, provider: 'example' })
+    query.delete(field)
+    await expectProviderHintRefused(page, query)
+  })
+}
+
+test('keeps the sign-in form when the provider is absent from the list', browserTest, async t => {
+  const page = await openPage(t)
+  await expectProviderHintRefused(page, new URLSearchParams({ ...application, provider: 'unknown' }))
+  await page.locator('.provider-btn').waitFor()
+})
+
+test('keeps the sign-in form when the provider hint is empty', browserTest, async t => {
+  const page = await openPage(t)
+  await expectProviderHintRefused(page, new URLSearchParams({ ...application, provider: '' }))
+})
+
+test('keeps the sign-in form when the provider hint is repeated', browserTest, async t => {
+  const page = await openPage(t)
+  const query = new URLSearchParams({ ...application, provider: 'example' })
+  query.append('provider', 'example')
+  await expectProviderHintRefused(page, query)
+})
+
+test('keeps the sign-in form when the provider list fails to load', browserTest, async t => {
+  const page = await openPage(t)
+  let listRequested = false
+  await page.route(origin + '/oauth2/providers', route => {
+    listRequested = true
+    return route.abort()
+  })
+  await expectProviderHintRefused(page, new URLSearchParams({ ...application, provider: 'example' }))
+  assert.ok(listRequested)
+  assert.equal(await page.locator('.provider-btn').count(), 0)
+})
+
+test('keeps the sign-in form when the provider list returns an error status', browserTest, async t => {
+  const page = await openPage(t)
+  await page.route(origin + '/oauth2/providers', async route => {
+    const response = await route.fetch()
+    assert.ok(response.ok())
+    await route.fulfill({ response, status: 503 })
+  })
+  await expectProviderHintRefused(page, new URLSearchParams({ ...application, provider: 'example' }))
+  assert.equal(await page.locator('.provider-btn').count(), 0)
+})
+
+test('Back from the automatically opened provider shows the sign-in form', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page, 'example')
+  await providerCallback(page)
+  await page.goBack()
+  await expectLoginForm(page, new URLSearchParams(application))
+  // The same provider is still available when explicitly chosen after Back.
+  await startProvider(page)
+})
 
 test('continues an application request after provider sign-in', browserTest, async t => {
   const page = await openPage(t)
