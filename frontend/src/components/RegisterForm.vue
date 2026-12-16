@@ -106,11 +106,41 @@
         <div v-if="errors.confirmPassword" class="form-error">{{ errors.confirmPassword }}</div>
       </div>
 
+      <div v-if="documents === undefined" class="form-group legal-message" role="status">
+        {{ t('common.loading') }}
+      </div>
+      <div v-else-if="documents === null" class="form-group legal-message">
+        <p role="alert">{{ t('register.legal.loadFailed') }}</p>
+        <button type="button" class="btn btn-outline" @click="loadDocuments">
+          {{ t('register.legal.retry') }}
+        </button>
+      </div>
+      <ul v-else-if="documents.length" class="registration-documents">
+        <li v-for="(doc, index) in documents" :key="doc.edition" class="registration-document">
+          <label v-if="hasConsentMark(doc)" class="consent-target">
+            <input
+              v-model="checkedEditions"
+              :value="doc.edition"
+              type="checkbox"
+              :required="doc.required"
+              :disabled="submitting"
+              :aria-labelledby="`${documentsId}-${index}`"
+            />
+          </label>
+          <div>
+            <RegistrationDocumentTitle :id="`${documentsId}-${index}`" :document="doc" />
+            <span v-if="hasConsentMark(doc)" class="consent-requirement">
+              {{ t(doc.required ? 'register.legal.required' : 'register.legal.optional') }}
+            </span>
+          </div>
+        </li>
+      </ul>
+      <p v-if="consentError" class="form-group legal-message" role="alert">{{ t(consentError) }}</p>
       <div v-if="errors.general" class="form-error" style="margin-bottom: 1rem; text-align: center;">
         {{ errors.general }}
       </div>
 
-      <button type="submit" class="btn btn-primary" :disabled="submitting">
+      <button type="submit" class="btn btn-primary" :disabled="submitting || !documents">
         {{ submitting ? t('common.loading') : t('register.submit') }}
       </button>
     </template>
@@ -123,12 +153,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, nextTick } from 'vue'
+import { ref, reactive, nextTick, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
-import { useAuth } from '@/composables/useAuth'
+import RegistrationDocumentTitle from '@/components/RegistrationDocumentTitle.vue'
+import { AuthRequestError, useAuth } from '@/composables/useAuth'
+import { getRegistrationDocuments, hasConsentMark, type RegistrationDocument } from '@/utils/registrationLegal'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const { checkIdentifier, requestVerificationCode, checkRegistrationCode, signUp, signIn } = useAuth()
@@ -136,6 +168,10 @@ const { checkIdentifier, requestVerificationCode, checkRegistrationCode, signUp,
 const step = ref<'email' | 'code' | 'details'>('email')
 const ticket = ref('')
 const submitting = ref(false)
+const documentsId = useId()
+const documents = ref<RegistrationDocument[] | null>()
+const checkedEditions = ref<string[]>([])
+const consentError = ref('')
 
 const emailRef = ref<HTMLInputElement | null>(null)
 const codeRef = ref<HTMLInputElement | null>(null)
@@ -171,6 +207,7 @@ function clearErrors() {
 }
 
 async function handleSubmit() {
+  if (submitting.value) return
   clearErrors()
 
   if (step.value === 'email') {
@@ -218,6 +255,7 @@ async function handleCodeStep() {
     }
 
     step.value = 'details'
+    void loadDocuments()
     await nextTick()
     firstNameRef.value?.focus()
   } catch (e: any) {
@@ -227,7 +265,22 @@ async function handleCodeStep() {
   }
 }
 
+async function loadDocuments() {
+  documents.value = undefined
+  checkedEditions.value = []
+  try {
+    documents.value = await getRegistrationDocuments(locale.value)
+  } catch {
+    documents.value = null
+  }
+}
+
 async function handleDetailsStep() {
+  if (!documents.value) return
+  if (documents.value.some(doc => doc.required && !checkedEditions.value.includes(doc.edition))) {
+    consentError.value = 'register.legal.missingConsent'
+    return
+  }
   if (!form.firstName.trim()) { errors.firstName = 'Required'; return }
   if (!form.password) { errors.password = 'Required'; return }
   if (form.password !== form.confirmPassword) {
@@ -235,6 +288,7 @@ async function handleDetailsStep() {
     return
   }
 
+  consentError.value = ''
   submitting.value = true
   try {
     const email = form.email.trim()
@@ -243,6 +297,9 @@ async function handleDetailsStep() {
       password: form.password,
       name: { first: form.firstName.trim(), last: form.lastName.trim() },
       email,
+      consents: documents.value
+        .filter(doc => hasConsentMark(doc) && checkedEditions.value.includes(doc.edition))
+        .map(doc => doc.edition),
     })
 
     await signIn(email, form.password)
@@ -253,10 +310,63 @@ async function handleDetailsStep() {
     } else {
       window.location.href = '/'
     }
-  } catch (e: any) {
-    errors.general = e.message
+  } catch (e: unknown) {
+    if (e instanceof AuthRequestError && (e.code === 'ERR-400-349' || e.code === 'ERR-400-344')) {
+      consentError.value = e.code === 'ERR-400-349'
+        ? 'register.legal.missingConsent'
+        : 'register.legal.editionChanged'
+      void loadDocuments()
+    } else {
+      errors.general = e instanceof Error ? e.message : t('error.generic')
+    }
   } finally {
     submitting.value = false
   }
 }
 </script>
+
+<style scoped>
+.registration-documents {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.registration-document {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-block: 0.25rem;
+}
+
+.consent-target {
+  flex: 0 0 2.75rem;
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.consent-target input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--color-primary);
+  color-scheme: dark;
+}
+
+.consent-requirement {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.legal-message {
+  font-size: 0.875rem;
+}
+
+.legal-message .btn {
+  margin-top: 0.5rem;
+}
+</style>

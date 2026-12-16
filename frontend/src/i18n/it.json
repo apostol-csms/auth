@@ -33,7 +33,17 @@
     "hasAccount": "Hai già un account?",
     "signIn": "Accedi",
     "codeSent": "Il codice di verifica è stato inviato a {email}",
-    "emailExists": "Questa e-mail è già registrata."
+    "emailExists": "Questa e-mail è già registrata.",
+    "legal": {
+      "required": "Obbligatorio",
+      "optional": "Facoltativo",
+      "missingConsent": "Conferma di accettare questo documento obbligatorio.",
+      "editionChanged": "La versione è cambiata. Consulta la nuova versione.",
+      "loadFailed": "Impossibile caricare i documenti.",
+      "documentUnavailable": "Impossibile caricare il documento.",
+      "retry": "Riprova",
+      "close": "Chiudi"
+    }
   },
   "recover": {
     "title": "Recupero password",

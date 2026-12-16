@@ -7,6 +7,12 @@ import type { WhoAmIResponse } from '@/types'
 const session = ref<WhoAmIResponse | null>(null)
 const loading = ref(false)
 
+export class AuthRequestError extends Error {
+  constructor(message: string, readonly code: string | null) {
+    super(message)
+  }
+}
+
 export function useAuth() {
   // The screen's own OAuth 2.0 client: the signed manifest names it for the
   // installation. The build values apply when the manifest names no client (no
@@ -134,7 +140,11 @@ export function useAuth() {
     })
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}))
-      throw new Error(err?.detail || err?.error_description || err?.error?.message || fallback)
+      const code = err?.code ?? err?.error_code ?? err?.error?.error
+      throw new AuthRequestError(
+        err?.detail || err?.error_description || err?.error?.message || fallback,
+        typeof code === 'string' ? code : null,
+      )
     }
     return resp
   }
@@ -161,6 +171,7 @@ export function useAuth() {
     password: string
     name: { first: string; last: string }
     email: string
+    consents: string[]
   }): Promise<void> {
     await postWithServiceToken('/sign/up', {
       type: 'cpo',
@@ -168,6 +179,7 @@ export function useAuth() {
       password: data.password,
       name: data.name,
       email: data.email,
+      consents: data.consents,
     }, i18n.global.t('error.generic'))
   }
 

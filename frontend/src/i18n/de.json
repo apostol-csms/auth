@@ -33,7 +33,17 @@
     "hasAccount": "Bereits ein Konto?",
     "signIn": "Anmelden",
     "codeSent": "Der Bestätigungscode wurde an {email} gesendet",
-    "emailExists": "Diese E-Mail ist bereits registriert."
+    "emailExists": "Diese E-Mail ist bereits registriert.",
+    "legal": {
+      "required": "Erforderlich",
+      "optional": "Freiwillig",
+      "missingConsent": "Bestätigen Sie, dass Sie das Pflichtdokument akzeptieren.",
+      "editionChanged": "Die Fassung hat sich geändert. Lesen Sie die neue Fassung.",
+      "loadFailed": "Die Dokumente konnten nicht geladen werden.",
+      "documentUnavailable": "Das Dokument konnte nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "close": "Schließen"
+    }
   },
   "recover": {
     "title": "Passwort wiederherstellen",

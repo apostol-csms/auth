@@ -33,7 +33,17 @@
     "hasAccount": "Už máte účet?",
     "signIn": "Prihlásiť sa",
     "codeSent": "Overovací kód bol odoslaný na {email}",
-    "emailExists": "Tento e-mail je už zaregistrovaný."
+    "emailExists": "Tento e-mail je už zaregistrovaný.",
+    "legal": {
+      "required": "Povinné",
+      "optional": "Nepovinné",
+      "missingConsent": "Potvrďte prijatie povinného dokumentu.",
+      "editionChanged": "Verzia sa zmenila. Prečítajte si novú verziu.",
+      "loadFailed": "Dokumenty sa nepodarilo načítať.",
+      "documentUnavailable": "Dokument sa nepodarilo načítať.",
+      "retry": "Skúsiť znova",
+      "close": "Zavrieť"
+    }
   },
   "recover": {
     "title": "Obnovenie hesla",

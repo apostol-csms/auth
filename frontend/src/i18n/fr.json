@@ -33,7 +33,17 @@
     "hasAccount": "Vous avez déjà un compte ?",
     "signIn": "Se connecter",
     "codeSent": "Le code de vérification a été envoyé à {email}",
-    "emailExists": "Cet e-mail est déjà enregistré."
+    "emailExists": "Cet e-mail est déjà enregistré.",
+    "legal": {
+      "required": "Obligatoire",
+      "optional": "Facultatif",
+      "missingConsent": "Confirmez que vous acceptez ce document obligatoire.",
+      "editionChanged": "Une nouvelle version est disponible. Consultez-la.",
+      "loadFailed": "Impossible de charger les documents.",
+      "documentUnavailable": "Impossible de charger le document.",
+      "retry": "Réessayer",
+      "close": "Fermer"
+    }
   },
   "recover": {
     "title": "Récupération du mot de passe",

@@ -33,7 +33,17 @@
     "hasAccount": "¿Ya tienes cuenta?",
     "signIn": "Iniciar sesión",
     "codeSent": "El código de verificación se ha enviado a {email}",
-    "emailExists": "Este correo electrónico ya está registrado."
+    "emailExists": "Este correo electrónico ya está registrado.",
+    "legal": {
+      "required": "Obligatorio",
+      "optional": "Opcional",
+      "missingConsent": "Confirma que aceptas este documento obligatorio.",
+      "editionChanged": "La versión ha cambiado. Revisa la nueva versión.",
+      "loadFailed": "No se pudieron cargar los documentos.",
+      "documentUnavailable": "No se pudo cargar el documento.",
+      "retry": "Reintentar",
+      "close": "Cerrar"
+    }
   },
   "recover": {
     "title": "Recuperación de contraseña",

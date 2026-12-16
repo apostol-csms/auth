@@ -33,7 +33,17 @@
     "hasAccount": "Already have an account?",
     "signIn": "Sign in",
     "codeSent": "Verification code sent to {email}",
-    "emailExists": "This email is already registered."
+    "emailExists": "This email is already registered.",
+    "legal": {
+      "required": "Required",
+      "optional": "Optional",
+      "missingConsent": "Confirm that you accept this required document.",
+      "editionChanged": "The edition has changed. Review the new edition.",
+      "loadFailed": "Could not load the documents.",
+      "documentUnavailable": "The document could not be loaded.",
+      "retry": "Retry",
+      "close": "Close"
+    }
   },
   "recover": {
     "title": "Password Recovery",
