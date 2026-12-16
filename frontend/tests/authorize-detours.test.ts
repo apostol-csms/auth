@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test, type TestContext } from 'node:test'
-import { chromium, type Browser, type Page } from 'playwright'
+import { chromium, type Browser, type Page, type Route } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import { canonicalizeBytes } from '../src/utils/canonical'
 
@@ -311,6 +311,73 @@ test('keeps the sign-in form when the provider list returns an error status', br
   })
   await expectProviderHintRefused(page, new URLSearchParams({ ...application, provider: 'example' }))
   assert.equal(await page.locator('.provider-btn').count(), 0)
+})
+
+async function holdRequest(page: Page, url: string) {
+  const { promise, resolve } = Promise.withResolvers<Route>()
+  await page.route(url, route => { resolve(route) })
+  return { request: promise }
+}
+
+test('shows loading without mounting the form while resolving a provider hint', browserTest, async t => {
+  const page = await openPage(t)
+  const list = await holdRequest(page, origin + '/oauth2/providers')
+  await startApplication(page, 'unknown')
+  const request = await list.request
+  await page.locator('.auth-card').waitFor()
+  assert.equal(await page.locator('form.auth-card input').count(), 0)
+  assert.equal(await page.getByRole('status').innerText(), 'Loading...')
+  await request.fulfill({ response: await request.fetch() })
+  await expectLoginForm(page, new URLSearchParams(application))
+})
+
+test('shows the form at five seconds and ignores a late provider match', browserTest, async t => {
+  const page = await openPage(t)
+  const now = new Date('2026-01-01T00:00:00Z')
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(new Date(now.getTime() + 1000))
+  const list = await holdRequest(page, origin + '/oauth2/providers')
+  await startApplication(page, 'example')
+  const request = await list.request
+  await page.locator('.auth-card').waitFor()
+
+  await page.clock.runFor(4_999)
+  assert.equal(new URL(page.url()).searchParams.get('provider'), 'example')
+  await page.clock.runFor(1)
+  await expectLoginForm(page, new URLSearchParams(application))
+
+  await request.fulfill({ response: await request.fetch() })
+  await page.locator('.provider-btn').waitFor()
+  assert.equal((await page.context().cookies(origin)).some(cookie => cookie.name === '__Host-OAuthState'), false)
+})
+
+test('shows the ordinary sign-in form while loading providers without a hint', browserTest, async t => {
+  const page = await openPage(t)
+  const list = await holdRequest(page, origin + '/oauth2/providers')
+  await startApplication(page)
+  const request = await list.request
+  await expectLoginForm(page, new URLSearchParams(application))
+  assert.equal(await page.getByRole('status').count(), 0)
+  assert.equal(await page.locator('.provider-btn').count(), 0)
+  await request.fulfill({ response: await request.fetch() })
+  await page.locator('.provider-btn').waitFor()
+})
+
+test('restores the form when pageshow reports a cached page', browserTest, async t => {
+  const page = await openPage(t)
+  // Keep the outgoing document alive so it can receive the restoration event.
+  const provider = await holdRequest(page, providerOrigin + '/**')
+  const query = new URLSearchParams({ ...application, provider: 'example' })
+  await page.goto(origin + '/login?' + query, { waitUntil: 'commit' })
+  const request = await provider.request
+  await request.fulfill({ status: 204 })
+  const password = page.locator('input[autocomplete=current-password]')
+  assert.equal(new URL(page.url()).searchParams.has('provider'), false)
+  assert.equal(await password.count(), 0)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false })))
+  assert.equal(await password.count(), 0)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await password.waitFor()
 })
 
 test('Back from the automatically opened provider shows the sign-in form', browserTest, async t => {

@@ -1,5 +1,9 @@
 <template>
-  <form class="auth-card" @submit.prevent="handleSubmit">
+  <div v-if="openingProvider" class="auth-card" role="status" style="text-align: center;">
+    {{ t('common.loading') }}
+  </div>
+
+  <form v-else class="auth-card" @submit.prevent="handleSubmit">
     <h2>{{ t('login.title') }}</h2>
 
     <div class="form-group">
@@ -60,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, onMounted } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
@@ -85,25 +89,57 @@ const { providers, load: loadProviders } = useProviders()
 // to get the password form alone.
 const prompt = route.query.prompt
 const passwordOnly = typeof prompt === 'string' && prompt.split(/[ ,]+/).includes('secret')
+const openingProvider = ref(
+  route.query.provider !== undefined && !passwordOnly && !!applicationQuery(route.query),
+)
+
+const providerWait = 5000
+let providerTimer: number | undefined
 
 const form = reactive({ username: '', password: '' })
 const errors = reactive({ username: '', password: '', general: '' })
-let passwordSubmitted = false
+
+function restoreForm(event: PageTransitionEvent) {
+  // Back can restore the loading state of a page that already used its hint.
+  if (event.persisted) openingProvider.value = false
+}
+
+onUnmounted(() => {
+  window.removeEventListener('pageshow', restoreForm)
+  window.clearTimeout(providerTimer)
+})
 
 onMounted(async () => {
   const entry = router.currentRoute.value
-  if (!passwordOnly) await loadProviders()
-  if (router.currentRoute.value !== entry) return
-
   const { provider: hint, ...query } = entry.query
+  const providersLoading = passwordOnly ? undefined : loadProviders()
   if (hint === undefined) return
+
+  if (openingProvider.value) {
+    window.addEventListener('pageshow', restoreForm)
+    await Promise.race([
+      providersLoading,
+      new Promise<void>(resolve => {
+        providerTimer = window.setTimeout(() => {
+          // A late list can still supply buttons, but cannot send the user away.
+          openingProvider.value = false
+          resolve()
+        }, providerWait)
+      }),
+    ])
+    window.clearTimeout(providerTimer)
+  }
+
+  if (router.currentRoute.value !== entry) {
+    openingProvider.value = false
+    return
+  }
 
   // Consume the hint in this history entry so Back opens the form.
   const failure = await router.replace({ path: entry.path, query, hash: entry.hash })
-  if (failure || passwordSubmitted || !applicationQuery(query)) return
-
-  const provider = providers.value.find(item => item.provider === hint)
-  if (provider) startLogin(provider, query, true)
+  const provider = openingProvider.value && providers.value.find(item => item.provider === hint)
+  if (!failure && provider) startLogin(provider, query, true)
+  else openingProvider.value = false
 })
 
 async function handleSubmit() {
@@ -114,8 +150,6 @@ async function handleSubmit() {
 
   if (!form.username.trim()) { errors.username = 'Required'; return }
   if (!form.password) { errors.password = 'Required'; return }
-  passwordSubmitted = true
-
   try {
     let username = form.username.trim()
 
