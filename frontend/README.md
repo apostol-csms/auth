@@ -26,6 +26,8 @@ This application provides the user-facing authentication UI for any project buil
 
 When the server passes a `provider` hint to `/login`, the screen opens that provider using the same flow as its sign-in button. This requires a complete application request and a matching name from `GET /oauth2/providers`. Otherwise the sign-in form stays available. The screen consumes the hint in the current history entry so returning to it shows the form.
 
+When the `prompt` list contains `secret`, the screen shows the password form alone: no provider buttons, no password recovery or registration links, and a `provider` hint is ignored.
+
 The screen sends the browser to a `redirect_uri` of these shapes only (to receive a code the address must also be on the client's registered list on the server):
 
 | Shape | Example |

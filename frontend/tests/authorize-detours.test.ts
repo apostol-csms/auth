@@ -435,3 +435,73 @@ test('continues the request after password reset and sign-in', browserTest, asyn
   await page.waitForURL(url => url.pathname !== '/login')
   await expectConsent(page)
 })
+
+const signInCases = [
+  ['secret', true],
+  ['login secret', true],
+  ['secret,consent', true],
+  ['login', false],
+  [undefined, false],
+] as const
+
+for (const [prompt, passwordOnly] of signInCases) {
+  test(`offers ${passwordOnly ? 'only the password form' : 'every way in'} for prompt ${prompt}`, browserTest, async t => {
+    const page = await openPage(t)
+    let providerRequests = 0
+    page.on('request', request => {
+      if (request.url().endsWith('/oauth2/providers')) providerRequests++
+    })
+    const query = new URLSearchParams(application)
+    if (prompt === undefined) query.delete('prompt')
+    else query.set('prompt', prompt)
+    await page.goto(origin + '/login?' + query)
+    await page.locator('input[autocomplete=username]').waitFor()
+    if (!passwordOnly) await page.locator('.provider-btn').waitFor()
+    await page.waitForLoadState('networkidle')
+
+    const count = passwordOnly ? 0 : 1
+    assert.equal(await page.locator('input[autocomplete=current-password]').count(), 1)
+    assert.equal(await page.locator('button[type=submit]').count(), 1)
+    assert.equal(providerRequests, count, 'provider list requests')
+    assert.equal(await page.locator('.provider-btn').count(), count, 'provider buttons')
+    assert.equal(await page.locator('.divider').count(), count, 'divider')
+    assert.equal(await page.locator('a[href^="/recover"]').count(), count, 'recovery link')
+    assert.equal(await page.locator('a[href^="/register"]').count(), count, 'registration link')
+  })
+}
+
+for (const prompt of ['secret', 'login secret']) {
+  for (const entry of ['/oauth2/authorize', '/authorize']) {
+    test(`returns the code request after a password sign-in from ${entry} with prompt ${prompt}`, browserTest, async t => {
+      const page = await openPage(t)
+      const request = { ...application, prompt }
+      await page.goto(origin + entry + '?' + new URLSearchParams(request))
+      await page.waitForURL(url => url.pathname === '/login')
+      await signIn(page)
+      await page.waitForURL(url => url.pathname === '/authorize')
+      const carried = new URL(page.url()).searchParams
+      carried.delete('return')
+      assert.deepEqual(Object.fromEntries(carried), request)
+
+      await page.route(origin + '/oauth2/consent', route => route.fulfill({ body: 'Consent received' }))
+      const [consent] = await Promise.all([
+        page.waitForRequest(origin + '/oauth2/consent'),
+        page.locator('.auth-card button.btn-primary').click(),
+      ])
+      const fields = new URLSearchParams(consent.postData()!)
+      assert.equal(fields.get('response_type'), 'code')
+      assert.equal(fields.get('state'), application.state)
+    })
+  }
+}
+
+test('consumes a provider hint but keeps the password form for the secret prompt', browserTest, async t => {
+  const page = await openPage(t)
+  let listRequested = false
+  page.on('request', request => {
+    if (request.url().endsWith('/oauth2/providers')) listRequested = true
+  })
+  await expectProviderHintRefused(page,
+    new URLSearchParams({ ...application, prompt: 'secret', provider: 'example' }))
+  assert.equal(listRequested, false)
+})

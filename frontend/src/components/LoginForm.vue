@@ -46,14 +46,16 @@
       />
     </template>
 
-    <div class="auth-footer">
-      <router-link :to="{ path: '/recover', query: applicationQuery(route.query) }">{{ t('login.forgot') }}</router-link>
-    </div>
+    <template v-if="!passwordOnly">
+      <div class="auth-footer">
+        <router-link :to="{ path: '/recover', query: applicationQuery(route.query) }">{{ t('login.forgot') }}</router-link>
+      </div>
 
-    <div class="auth-footer">
-      {{ t('login.noAccount') }}
-      <router-link :to="{ path: '/register', query: applicationQuery(route.query) }">{{ t('login.register') }}</router-link>
-    </div>
+      <div class="auth-footer">
+        {{ t('login.noAccount') }}
+        <router-link :to="{ path: '/register', query: applicationQuery(route.query) }">{{ t('login.register') }}</router-link>
+      </div>
+    </template>
   </form>
 </template>
 
@@ -79,13 +81,18 @@ const { signIn, checkIdentifier, loading } = useAuth()
 // "or" rule with nothing under it.
 const { providers, load: loadProviders } = useProviders()
 
+// An application with its own sign-in screen sends "secret" in the prompt list
+// to get the password form alone.
+const prompt = route.query.prompt
+const passwordOnly = typeof prompt === 'string' && prompt.split(/[ ,]+/).includes('secret')
+
 const form = reactive({ username: '', password: '' })
 const errors = reactive({ username: '', password: '', general: '' })
 let passwordSubmitted = false
 
 onMounted(async () => {
   const entry = router.currentRoute.value
-  await loadProviders()
+  if (!passwordOnly) await loadProviders()
   if (router.currentRoute.value !== entry) return
 
   const { provider: hint, ...query } = entry.query
