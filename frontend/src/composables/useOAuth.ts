@@ -12,6 +12,17 @@ export function parseAuthorizeParams(query: Record<string, string>): AuthorizePa
   }
 }
 
+export function applicationQuery(query: Record<string, unknown>): Record<string, string> | undefined {
+  const strings = Object.fromEntries(
+    Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  )
+  const params = parseAuthorizeParams(strings)
+  if (!params) return
+  return Object.fromEntries(
+    Object.entries(params).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  )
+}
+
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
 // The shapes of redirect address this screen sends the browser to. This looks at

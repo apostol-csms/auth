@@ -2,6 +2,7 @@ export interface WhoAmIResponse {
   userid: string
   username: string
   name: string
+  session?: { code: string }
   locale?: { code: string }
   scope?: { code: string }
   interface?: { code: string }

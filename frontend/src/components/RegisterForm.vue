@@ -147,7 +147,7 @@
 
     <div class="auth-footer">
       {{ t('register.hasAccount') }}
-      <router-link to="/login">{{ t('register.signIn') }}</router-link>
+      <router-link :to="{ path: '/login', query: applicationQuery(route.query) }">{{ t('register.signIn') }}</router-link>
     </div>
   </form>
 </template>
@@ -158,6 +158,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import RegistrationDocumentTitle from '@/components/RegistrationDocumentTitle.vue'
 import { AuthRequestError, useAuth } from '@/composables/useAuth'
+import { applicationQuery } from '@/composables/useOAuth'
 import { getRegistrationDocuments, hasConsentMark, type RegistrationDocument } from '@/utils/registrationLegal'
 
 const { t, locale } = useI18n()
@@ -304,8 +305,11 @@ async function handleDetailsStep() {
 
     await signIn(email, form.password)
 
+    const query = applicationQuery(route.query)
     const returnTo = route.query.return as string
-    if (returnTo) {
+    if (query) {
+      router.replace({ path: '/authorize', query })
+    } else if (returnTo) {
       router.push(returnTo)
     } else {
       window.location.href = '/'

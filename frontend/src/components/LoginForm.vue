@@ -47,22 +47,23 @@
     </template>
 
     <div class="auth-footer">
-      <router-link to="/recover">{{ t('login.forgot') }}</router-link>
+      <router-link :to="{ path: '/recover', query: applicationQuery(route.query) }">{{ t('login.forgot') }}</router-link>
     </div>
 
     <div class="auth-footer">
       {{ t('login.noAccount') }}
-      <router-link to="/register">{{ t('login.register') }}</router-link>
+      <router-link :to="{ path: '/register', query: applicationQuery(route.query) }">{{ t('login.register') }}</router-link>
     </div>
   </form>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { reactive, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
-import { parseAuthorizeParams } from '@/composables/useOAuth'
+import { applicationQuery, parseAuthorizeParams } from '@/composables/useOAuth'
+import { clearProviderRequest } from '@/composables/providerRequest'
 import { useProviders } from '@/composables/useProviders'
 import ProviderButton from './ProviderButton.vue'
 
@@ -82,6 +83,7 @@ const form = reactive({ username: '', password: '' })
 const errors = reactive({ username: '', password: '', general: '' })
 
 async function handleSubmit() {
+  clearProviderRequest()
   errors.username = ''
   errors.password = ''
   errors.general = ''

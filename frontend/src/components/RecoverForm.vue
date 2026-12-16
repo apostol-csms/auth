@@ -100,7 +100,7 @@
     </template>
 
     <div class="auth-footer">
-      <router-link to="/login">{{ t('recover.backToLogin') }}</router-link>
+      <router-link :to="{ path: '/login', query: applicationQuery(route.query) }">{{ t('recover.backToLogin') }}</router-link>
     </div>
   </form>
 </template>
@@ -108,9 +108,12 @@
 <script setup lang="ts">
 import { ref, reactive, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
+import { applicationQuery } from '@/composables/useOAuth'
 
 const { t } = useI18n()
+const route = useRoute()
 const { postWithServiceToken } = useAuth()
 
 const step = ref<'email' | 'code' | 'password' | 'success'>('email')

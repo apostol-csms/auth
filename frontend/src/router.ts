@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { clearProviderRequest, providerReturnSession } from '@/composables/providerRequest'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -11,4 +12,8 @@ export const router = createRouter({
     { path: '/error', name: 'error', component: () => import('@/pages/ErrorPage.vue') },
     { path: '/', redirect: '/login' },
   ]
+})
+
+router.beforeEach(to => {
+  if (!providerReturnSession(to)) clearProviderRequest()
 })

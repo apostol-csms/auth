@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict'
+import { createHash, createPrivateKey, generateKeyPairSync, sign } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test, type TestContext } from 'node:test'
+import { chromium, type Browser, type Page } from 'playwright'
+import { createServer, type ViteDevServer } from 'vite'
+import { canonicalizeBytes } from '../src/utils/canonical'
+
+const application = {
+  client_id: 'native-app',
+  redirect_uri: 'https://client.example.test/callback?source=app',
+  response_type: 'code',
+  scope: 'read write',
+  state: 'app+state=/&',
+  access_type: 'offline',
+  prompt: 'consent',
+  max_age: '0',
+  code_challenge: 'a'.repeat(43),
+  code_challenge_method: 'S256',
+}
+
+const providerOrigin = 'https://provider.example.test'
+const sessionCode = 'provider-session'
+const successFragment = '#access_token=test-token&token_type=Bearer&session=' + sessionCode
+
+function signedManifest() {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const payload = { jti: 'test-license', brand: { code: 'example', name: 'Example' } }
+  const licenseSignature = sign(null, canonicalizeBytes(payload), privateKey)
+  const seed = createHash('sha256').update(licenseSignature).update('manifest-sign-v1').digest()
+  const manifestKey = createPrivateKey({
+    key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed]),
+    format: 'der',
+    type: 'pkcs8',
+  })
+  const manifest = { license_id: payload.jti, brand_code: payload.brand.code }
+  const manifestSignature = sign(null, canonicalizeBytes(manifest), manifestKey)
+  return {
+    pem: publicKey.export({ format: 'pem', type: 'spki' }),
+    body: {
+      license: { payload, signature: licenseSignature.toString('base64') },
+      manifest: { manifest, signature: manifestSignature.toString('base64') },
+    },
+  }
+}
+
+let server: ViteDevServer
+let browser: Browser
+let origin: string
+let cacheDir: string
+
+before(async () => {
+  const fixture = signedManifest()
+  cacheDir = await mkdtemp(join(tmpdir(), 'auth-browser-'))
+  server = await createServer({
+    cacheDir,
+    server: { host: 'localhost', port: 0, ws: false },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    plugins: [{
+      name: 'auth-test-endpoints',
+      configureServer(vite) {
+        vite.middlewares.use(async (req, res, next) => {
+          const url = new URL(req.url!, origin)
+          const cookies = req.headers.cookie ?? ''
+          const json = (data: unknown, status = 200) => {
+            res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data))
+          }
+          const redirect = (location: string) => res.writeHead(302, { Location: location }).end()
+          switch (url.pathname) {
+            case '/platform-pubkey.pem':
+              return res.end(fixture.pem)
+            case '/api/v1/manifest':
+              return json(fixture.body)
+            case '/oauth2/authorize':
+              return redirect('/login' + url.search)
+            case '/oauth2/providers':
+              return json([{
+                provider: 'example',
+                display_name: 'Example',
+                auth_uri: providerOrigin + '/authorize',
+                client_id: 'provider-client',
+                login_scope: 'openid email',
+              }])
+            case '/oauth2/code/example': {
+              const state = url.searchParams.get('state')
+              if (!state || !cookies.split(/; */).includes('__Host-OAuthState=' + state)) {
+                return redirect('/error?error=access_denied')
+              }
+              const identity = url.searchParams.get('identity') === 'foreign' ? 'foreign' : 'active'
+              res.setHeader('Set-Cookie', [
+                `test_session=${identity}; Path=/; HttpOnly; SameSite=Lax`,
+                '__Host-OAuthState=; Path=/; Secure; SameSite=Lax; Max-Age=0',
+              ])
+              return redirect('/authorize' + successFragment)
+            }
+            case '/api/v1/whoami':
+              return cookies.includes('test_session=')
+                ? json({ username: 'example', session: {
+                  code: cookies.includes('test_session=foreign') ? 'different-session' : sessionCode,
+                } })
+                : json({}, 401)
+            case '/oauth2/token': {
+              const chunks = []
+              for await (const chunk of req) chunks.push(chunk)
+              const body = JSON.parse(Buffer.concat(chunks).toString())
+              if (body.grant_type === 'password') {
+                res.setHeader('Set-Cookie', 'test_session=active; Path=/; HttpOnly; SameSite=Lax')
+              }
+              return json({ access_token: 'test-token' })
+            }
+            case '/oauth2/identifier':
+              return json({ id: null })
+            case '/api/v2/user/registration/code':
+            case '/api/v2/user/password/recovery':
+              return json({ ticket: 'example-ticket' })
+            case '/api/v2/user/registration/check':
+            case '/api/v2/user/security/answer':
+            case '/api/v2/user/password/reset':
+            case '/api/v2/sign/up':
+              return json({ result: true })
+            case '/api/v1/legal/current':
+              return json([])
+            default:
+              return next()
+          }
+        })
+      },
+    }],
+  })
+  await server.listen(0)
+  const { port } = server.httpServer!.address() as AddressInfo
+  origin = 'http://localhost:' + port
+  browser = await chromium.launch()
+})
+
+after(async () => {
+  await browser?.close()
+  await server?.close()
+  if (cacheDir) await rm(cacheDir, { recursive: true, force: true })
+})
+
+async function openPage(t: TestContext) {
+  const context = await browser.newContext({ locale: 'en' })
+  context.setDefaultTimeout(8_000)
+  t.after(() => context.close())
+  await context.route(providerOrigin + '/**', route => route.fulfill({ body: 'Example provider' }))
+  return context.newPage()
+}
+
+async function startApplication(page: Page) {
+  await page.goto(origin + '/oauth2/authorize?' + new URLSearchParams(application))
+}
+
+async function startProvider(page: Page) {
+  await page.locator('.provider-btn').click()
+  await page.waitForURL(providerOrigin + '/authorize?**')
+  const params = new URL(page.url()).searchParams
+  const state = params.get('state')!
+  assert.match(state, /^[0-9a-f-]+$/i)
+  assert.notEqual(state, application.state)
+  const cookie = (await page.context().cookies(origin)).find(item => item.name === '__Host-OAuthState')
+  assert.equal(cookie?.value, state)
+  assert.deepEqual(Object.fromEntries(params), {
+    client_id: 'provider-client',
+    redirect_uri: origin + '/oauth2/code/example',
+    response_type: 'code',
+    scope: 'openid email',
+    state,
+    prompt: 'select_account',
+  })
+  return params.get('redirect_uri')! + '?' + new URLSearchParams({ code: 'provider-code', state })
+}
+
+async function expectConsent(page: Page) {
+  await page.waitForURL(url => url.pathname === '/authorize' || url.pathname === '/error' || url.pathname === '/login')
+  const url = new URL(page.url())
+  assert.equal(url.pathname + (url.pathname === '/error' ? url.search : ''), '/authorize')
+  assert.equal(url.hash, '')
+  assert.deepEqual(Object.fromEntries(url.searchParams), application)
+  await page.route(origin + '/oauth2/consent', route => route.fulfill({ body: 'Consent received' }))
+  const [request] = await Promise.all([
+    page.waitForRequest(origin + '/oauth2/consent'),
+    page.locator('.auth-card button.btn-primary').click(),
+  ])
+  const fields = new URLSearchParams(request.postData()!)
+  assert.ok(fields.get('consent_token'))
+  fields.delete('consent_token')
+  const expected = new URLSearchParams(application)
+  expected.delete('prompt')
+  assert.deepEqual(Object.fromEntries(fields), Object.fromEntries(expected))
+}
+
+async function expectInvalidRequest(page: Page) {
+  await page.locator('.auth-card p').first().waitFor({ state: 'visible' })
+  const { pathname, search } = new URL(page.url())
+  assert.equal(pathname + search, '/error?error=invalid_request')
+}
+
+async function follow(page: Page, path: string) {
+  await page.locator('a[href="' + path + '"], a[href^="' + path + '?"]').click()
+  await page.waitForURL(url => url.pathname === path)
+}
+
+async function enterVerificationCode(page: Page) {
+  await page.locator('input[type=email]').fill('person@example.test')
+  await page.locator('button[type=submit]').click()
+  await page.locator('input[autocomplete=one-time-code]').fill('123456')
+  await page.locator('button[type=submit]').click()
+}
+
+async function fillPasswordPair(page: Page) {
+  for (const index of [0, 1]) {
+    await page.locator('input[type=password]').nth(index).fill('example password')
+  }
+}
+
+async function signIn(page: Page) {
+  await page.locator('input[autocomplete=username]').fill('example')
+  await page.locator('input[autocomplete=current-password]').fill('example password')
+  await page.locator('button[type=submit]').click()
+}
+
+const browserTest = { timeout: 30_000 }
+
+test('continues an application request after provider sign-in', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  const callback = await startProvider(page)
+  await page.goto(callback)
+  await page.waitForURL(url => url.pathname === '/error' || !url.hash)
+  await expectConsent(page)
+})
+
+test('consumes the provider request once', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  await page.goto(await startProvider(page))
+  await page.waitForURL(url => url.pathname === '/authorize' && !url.hash)
+  await page.goto(origin + '/authorize' + successFragment)
+  await expectInvalidRequest(page)
+})
+
+test('ignores an expired provider request', browserTest, async t => {
+  const page = await openPage(t)
+  const startedAt = Date.now()
+  await page.clock.setFixedTime(startedAt)
+  await startApplication(page)
+  const callback = await startProvider(page)
+  await page.clock.setFixedTime(startedAt + 5 * 60 * 1000 + 1)
+  await page.goto(callback)
+  await expectInvalidRequest(page)
+})
+
+test('ignores the request when the provider return names a different session', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  const callback = await startProvider(page)
+  await page.goto(callback + '&identity=foreign')
+  await expectInvalidRequest(page)
+})
+
+test('keeps the pending request in the tab that started sign-in', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  const callback = await startProvider(page)
+  const otherTab = await page.context().newPage()
+  await otherTab.goto(callback)
+  await expectInvalidRequest(otherTab)
+})
+
+test('discards an abandoned request when a new sign-in starts', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  const callback = await startProvider(page)
+  await page.goto(origin + '/login')
+  await page.locator('input[autocomplete=username]').waitFor()
+  await page.goto(callback)
+  await expectInvalidRequest(page)
+})
+
+test('keeps sign-in without an application on its ordinary routes', browserTest, async t => {
+  const page = await openPage(t)
+  await page.goto(origin + '/login')
+  await page.locator('a[href="/recover"]').waitFor()
+  await page.locator('a[href="/register"]').waitFor()
+  await page.goto(await startProvider(page))
+  await expectInvalidRequest(page)
+
+  await page.goto(origin + '/login?return=/debug')
+  await signIn(page)
+  await page.waitForURL(origin + '/debug')
+})
+
+test('leaves a new application request in place of an abandoned provider request', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  const callback = await startProvider(page)
+  await page.context().addCookies([{ name: 'test_session', value: 'active', url: origin, httpOnly: true }])
+  const next = { ...application, client_id: 'another-app' }
+  await page.goto(origin + '/authorize?' + new URLSearchParams(next))
+  await page.locator('.auth-card button.btn-primary').waitFor()
+  assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), next)
+  await page.goto(callback)
+  await expectInvalidRequest(page)
+})
+
+test('preserves the request when returning from the registration form', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  await follow(page, '/register')
+  await follow(page, '/login')
+  assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), application)
+})
+
+test('continues the request after registration and automatic sign-in', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  await follow(page, '/register')
+  await enterVerificationCode(page)
+  await page.locator('input[autocomplete=given-name]').fill('Example')
+  await fillPasswordPair(page)
+  await page.locator('button[type=submit]').click()
+  await expectConsent(page)
+})
+
+test('continues the request after password reset and sign-in', browserTest, async t => {
+  const page = await openPage(t)
+  await startApplication(page)
+  await follow(page, '/recover')
+  await enterVerificationCode(page)
+  await fillPasswordPair(page)
+  await page.locator('button[type=submit]').click()
+  await page.locator('input[type=password]').first().waitFor({ state: 'detached' })
+  await follow(page, '/login')
+  assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), application)
+  await signIn(page)
+  await page.waitForURL(url => url.pathname !== '/login')
+  await expectConsent(page)
+})

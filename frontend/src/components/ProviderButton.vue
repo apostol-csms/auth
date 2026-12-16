@@ -1,5 +1,5 @@
 <template>
-  <button class="btn btn-outline provider-btn" @click="startLogin" :disabled="loading">
+  <button type="button" class="btn btn-outline provider-btn" @click="startLogin" :disabled="loading">
     <img v-if="provider.icon" class="provider-icon" :src="provider.icon" alt="" width="18" height="18" />
     <span>{{ t('login.withProvider', { name: name }) }}</span>
   </button>
@@ -8,10 +8,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { saveProviderRequest } from '@/composables/providerRequest'
 import { config } from '@/config'
 import type { Provider } from '@/types'
 
 const { t, te } = useI18n()
+const route = useRoute()
 const props = defineProps<{ provider: Provider; loading?: boolean }>()
 
 // The provider's name in the reader's language when we have it, the backend's
@@ -81,6 +84,7 @@ function startLogin() {
     prompt: 'select_account',
   })
 
+  saveProviderRequest(route.query)
   window.location.href = `${props.provider.auth_uri}?${params}`
 }
 </script>
