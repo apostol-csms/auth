@@ -113,6 +113,25 @@ before(async () => {
               }
               return json({ access_token: 'test-token' })
             }
+            case '/oauth2/deny': {
+              const chunks = []
+              for await (const chunk of req) chunks.push(chunk)
+              const body = new URLSearchParams(Buffer.concat(chunks).toString())
+              const refuse = (code: string, error: string) =>
+                redirect('/error?' + new URLSearchParams({ code, error }))
+              if (req.method !== 'POST' || body.get('redirect_uri') !== application.redirect_uri) {
+                return refuse('400', 'invalid_request')
+              }
+              const token = body.get('consent_token')
+              if (!token || !cookies.split(/; */).includes('__Host-CT=' + token)) {
+                return refuse('403', 'access_denied')
+              }
+              const answer = new URL(application.redirect_uri)
+              answer.searchParams.set('error', 'access_denied')
+              answer.searchParams.set('error_description', 'The user denied the request.')
+              if (body.get('state')) answer.searchParams.set('state', body.get('state')!)
+              return redirect(answer.href)
+            }
             case '/oauth2/identifier':
               return json({ id: null })
             case '/api/v2/user/registration/code':
@@ -683,4 +702,53 @@ test('consumes a provider hint but keeps the password form for the secret prompt
   await expectProviderHintRefused(page,
     new URLSearchParams({ ...application, prompt: 'secret', provider: 'example' }))
   assert.equal(listRequested, false)
+})
+
+async function denyRequest(t: TestContext, request: Record<string, string>) {
+  const page = await openPage(t)
+  await page.context().addCookies([{ name: 'test_session', value: 'active', url: origin, httpOnly: true }])
+  await page.goto(origin + '/authorize?' + new URLSearchParams(request))
+  const deny = page.locator('.auth-card button.btn-outline')
+  await deny.waitFor()
+  const visited: string[] = []
+  page.on('request', item => {
+    if (item.isNavigationRequest()) visited.push(item.method() + ' ' + item.url())
+  })
+  return { page, deny, visited }
+}
+
+const { state: _state, ...statelessApplication } = application
+
+for (const [name, request] of [['the exact state', application], ['no state', statelessApplication]] as const) {
+  test(`"Deny" returns access_denied through the server with ${name}`, browserTest, async t => {
+    const { page, deny, visited } = await denyRequest(t, request)
+    const [submitted, returned] = await Promise.all([
+      page.waitForRequest(origin + '/oauth2/deny'),
+      page.waitForRequest(item => item.url().startsWith('https://client.example.test/')),
+      deny.click(),
+    ])
+
+    const fields = new URLSearchParams(submitted.postData()!)
+    assert.ok(fields.get('consent_token'))
+    fields.delete('consent_token')
+    const { prompt: _prompt, ...expected } = request
+    assert.deepEqual(Object.fromEntries(fields), expected)
+
+    const answer = new URL(application.redirect_uri)
+    answer.searchParams.set('error', 'access_denied')
+    answer.searchParams.set('error_description', 'The user denied the request.')
+    if ('state' in request) answer.searchParams.set('state', request.state)
+    assert.equal(returned.url(), answer.href)
+    assert.deepEqual(visited, ['POST ' + origin + '/oauth2/deny', 'GET ' + answer.href])
+  })
+}
+
+test('"Deny" does not open an address the server refuses', browserTest, async t => {
+  const { page, deny, visited } = await denyRequest(t,
+    { ...application, redirect_uri: 'https://unlisted.example.test/callback' })
+  await deny.click()
+  await page.waitForURL(url => url.pathname !== '/authorize')
+  const failure = origin + '/error?code=400&error=invalid_request'
+  assert.deepEqual(visited, ['POST ' + origin + '/oauth2/deny', 'GET ' + failure])
+  assert.equal(page.url(), failure)
 })

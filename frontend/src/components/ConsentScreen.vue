@@ -44,10 +44,10 @@ const scopes = computed(() =>
   (props.params.scope ?? '').split(' ').filter((s) => s.length > 0)
 )
 
-// Double-submit token for POST /oauth2/consent: the same random value goes into a
-// SameSite=Strict __Host- cookie and into the form body, and the server accepts
-// the answer when the two match. The cookie belongs to this host alone, so the
-// screen and /oauth2/ have to share an origin.
+// Double-submit token for POST /oauth2/consent and /oauth2/deny: the same random
+// value goes into a SameSite=Strict __Host- cookie and into the form body, and the
+// server accepts the answer when the two match. The cookie belongs to this host
+// alone, so the screen and /oauth2/ have to share an origin.
 function mintConsentToken(): string {
   const token =
     typeof crypto.randomUUID === 'function'
@@ -63,7 +63,10 @@ function mintConsentToken(): string {
   return token
 }
 
-function handleAllow() {
+// Both answers go to the server: "consent" records the consent and returns a code
+// to the application, "deny" returns access_denied to it. Only the server knows the
+// client's registered addresses, so the page never navigates to redirect_uri itself.
+function submitAnswer(action: 'consent' | 'deny') {
   const fields: Record<string, string> = {
     client_id: props.params.client_id,
     redirect_uri: props.params.redirect_uri,
@@ -77,11 +80,11 @@ function handleAllow() {
   if (props.params.code_challenge) fields.code_challenge = props.params.code_challenge
   if (props.params.code_challenge_method) fields.code_challenge_method = props.params.code_challenge_method
 
-  // A form POST: the server takes the consent answer from a request body, and the
+  // A form POST: the server takes the answer from a request body, and the
   // browser follows its redirect to redirect_uri on its own.
   const form = document.createElement('form')
   form.method = 'POST'
-  form.action = `${config.apiHost}/oauth2/consent`
+  form.action = `${config.apiHost}/oauth2/${action}`
 
   for (const [name, value] of Object.entries(fields)) {
     const input = document.createElement('input')
@@ -95,10 +98,6 @@ function handleAllow() {
   form.submit()
 }
 
-function handleDeny() {
-  const uri = new URL(props.params.redirect_uri)
-  uri.searchParams.set('error', 'access_denied')
-  if (props.params.state) uri.searchParams.set('state', props.params.state)
-  window.location.href = uri.toString()
-}
+const handleAllow = () => submitAnswer('consent')
+const handleDeny = () => submitAnswer('deny')
 </script>
